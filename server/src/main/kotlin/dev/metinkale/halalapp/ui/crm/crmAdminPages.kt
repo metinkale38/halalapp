@@ -103,9 +103,18 @@ fun <T : Entity> HTML.crmEntityListPage(
                                     td(classes = "max-w-[24rem] px-4 py-3 text-gray-700") {
                                         when {
                                             table === ProductParentTable && name == "parent_name" -> {
-                                                a(classes = "font-semibold text-indigo-600 hover:underline") {
-                                                    href = "/product/${entry.values["parent_id"].orEmpty()}"
-                                                    +displayValue(entry.values[name])
+                                                val parentId = entry.values["parent_id"].orEmpty()
+                                                val brand = entry.values["parent_brand"].orEmpty()
+                                                div(classes = "flex flex-col gap-0.5") {
+                                                    if (brand.isNotBlank()) {
+                                                        span(classes = "text-xs font-semibold uppercase tracking-wide text-gray-500") {
+                                                            +brand
+                                                        }
+                                                    }
+                                                    a(classes = "font-semibold text-indigo-600 hover:underline") {
+                                                        href = "/product/$parentId"
+                                                        +displayValue(entry.values[name])
+                                                    }
                                                 }
                                             }
 
@@ -115,10 +124,22 @@ fun <T : Entity> HTML.crmEntityListPage(
                                                 if (childIds.isEmpty()) {
                                                     +"–"
                                                 } else {
+                                                    val children = duplicateChildren(entry.values).associateBy { it.id }
                                                     div(classes = "flex flex-wrap gap-1") {
                                                         childIds.forEach { childId ->
-                                                            span(classes = "inline-flex rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700") {
-                                                                +childId
+                                                            val child = children[childId]
+                                                            val childLabel = listOfNotNull(
+                                                                child?.brand?.takeIf { it.isNotBlank() },
+                                                                child?.name?.takeIf { it.isNotBlank() },
+                                                            ).joinToString(" ")
+                                                            a(
+                                                                classes = "inline-flex flex-col rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-700 transition hover:bg-slate-200",
+                                                            ) {
+                                                                href = "/product/$childId"
+                                                                span(classes = "font-mono font-medium") { +childId }
+                                                                if (childLabel.isNotBlank()) {
+                                                                    span(classes = "text-slate-500") { +childLabel }
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -217,8 +238,8 @@ fun <T : Entity> HTML.editCrmEntityPage(
         val parentId = values["parent_id"].orEmpty()
         if (childId.isNotBlank() || parentId.isNotBlank()) {
             div(classes = "grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 md:grid-cols-2") {
-                linkedProduct("Dublette", childId, values["child_name"])
-                linkedProduct("Hauptprodukt", parentId, values["parent_name"])
+                linkedProduct("Dublette", childId, values["child_name"], values["child_brand"])
+                linkedProduct("Hauptprodukt", parentId, values["parent_name"], values["parent_brand"])
             }
         }
     }
@@ -374,11 +395,14 @@ fun <T : Entity> HTML.crmHistoryPage(
     }
 }
 
-private fun FlowContent.linkedProduct(label: String, id: String, name: String?) {
+private fun FlowContent.linkedProduct(label: String, id: String, name: String?, brand: String? = null) {
     if (id.isBlank()) return
     a(classes = "block rounded-lg bg-white p-3 shadow-sm transition hover:shadow-md") {
         href = "/product/$id"
         p(classes = "text-xs font-semibold uppercase tracking-wide text-gray-500") { +label }
+        if (!brand.isNullOrBlank()) {
+            p(classes = "text-xs font-semibold text-gray-600") { +brand }
+        }
         p(classes = "text-sm font-semibold text-gray-900") { +(name.orEmpty().ifBlank { id }) }
         p(classes = "text-xs text-gray-400") { +id }
     }

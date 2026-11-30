@@ -10,11 +10,30 @@ import dev.metinkale.halalapp.db.table.ProductInsightsTable
 import dev.metinkale.halalapp.db.table.ProductParentTable
 import dev.metinkale.halalapp.db.table.ProductsCustomTable
 import dev.metinkale.halalapp.db.table.ProductsOffTable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.util.Locale
+
+@Serializable
+data class DuplicateChildView(
+    val id: String,
+    val brand: String = "",
+    val name: String = "",
+)
+
+private val duplicateChildJson = Json { ignoreUnknownKeys = true }
+
+fun duplicateChildren(values: Map<String, String>): List<DuplicateChildView> {
+    val raw = values["child_details"].orEmpty()
+    if (raw.isBlank()) return emptyList()
+    return runCatching { duplicateChildJson.decodeFromString<List<DuplicateChildView>>(raw) }
+        .getOrDefault(emptyList())
+}
 
 fun <T : Entity> CrmTable<T>.readValues(row: ResultRow): Map<String, String> =
     getCrmFields().associate { field -> field.name to field.read(row) }
@@ -22,29 +41,41 @@ fun <T : Entity> CrmTable<T>.readValues(row: ResultRow): Map<String, String> =
 fun <T : Entity> CrmTable<T>.displayValues(values: Map<String, String>): Map<String, String> {
     if (this !== ProductParentTable) return values
     if (values.containsKey("child_ids")) return values
+    val child = productInfo(values["child_id"].orEmpty())
+    val parent = productInfo(values["parent_id"].orEmpty())
     return values + mapOf(
-        "child_name" to productName(values["child_id"].orEmpty()),
-        "parent_name" to productName(values["parent_id"].orEmpty()),
+        "child_brand" to child?.brand.orEmpty(),
+        "child_name" to productName(values["child_id"].orEmpty(), child),
+        "parent_brand" to parent?.brand.orEmpty(),
+        "parent_name" to productName(values["parent_id"].orEmpty(), parent),
     )
 }
 
 fun <T : Entity> CrmTable<T>.fieldLabel(name: String): String = when (name) {
     "child_id" -> "Dublette (Barcode)"
     "child_name" -> "Dublette"
-    "child_ids" -> "Verlinkte EANs"
+    "child_ids" -> "Dubletten"
     "parent_id" -> "EAN (Hauptprodukt)"
-    "parent_name" -> "Name (Hauptprodukt)"
+    "parent_name" -> "Marke + Name (Hauptprodukt)"
     else -> getCrmFields().firstOrNull { it.name == name }?.label ?: name
 }
 
-private fun productName(id: String): String {
-    if (id.isBlank()) return "–"
+private data class ProductInfo(val brand: String, val name: String)
+
+private fun productInfo(id: String): ProductInfo? {
+    if (id.isBlank()) return null
     return transaction {
         ProductsOffTable.selectAll().where { ProductsOffTable.id eq id }.singleOrNull()
-            ?.get(ProductsOffTable.name)
+            ?.let { ProductInfo(it[ProductsOffTable.brand], it[ProductsOffTable.name]) }
             ?: ProductsCustomTable.selectAll().where { ProductsCustomTable.id eq id }.singleOrNull()
-                ?.get(ProductsCustomTable.name)
-    } ?: "Unbekannt"
+                ?.let { ProductInfo(it[ProductsCustomTable.brand], it[ProductsCustomTable.name]) }
+    }
+}
+
+private fun productName(id: String, info: ProductInfo?): String = when {
+    info != null -> info.name
+    id.isBlank() -> "–"
+    else -> "Unbekannt"
 }
 
 val <T : Entity> CrmTable<T>.listFieldNames: List<String>

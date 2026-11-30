@@ -76,34 +76,45 @@ object CrmAdminService {
     private fun JdbcTransaction.parentPage(query: String, requestedPage: Int, pageSize: Int): CrmPageData {
         val trimmed = query.trim()
         val needle = "%${trimmed.lowercase()}%"
+        val productLookup = """
+            SELECT DISTINCT ON (id) id, brand, name
+            FROM (
+                SELECT id, brand, name, 0 AS source_priority FROM products_custom
+                UNION ALL
+                SELECT id, brand, name, 1 AS source_priority FROM products_off
+            ) src
+            ORDER BY id, source_priority
+        """.trimIndent()
         val filter = if (trimmed.isNotBlank()) {
             """
             WHERE lower(pp.parent_id) LIKE ?
+               OR lower(coalesce(p.brand, '')) LIKE ?
                OR lower(coalesce(p.name, '')) LIKE ?
                OR EXISTS (
                     SELECT 1
                     FROM product_parent child
+                    LEFT JOIN product_lookup cp ON cp.id = child.child_id
                     WHERE child.parent_id = pp.parent_id
-                      AND lower(child.child_id) LIKE ?
+                      AND (
+                          lower(child.child_id) LIKE ?
+                          OR lower(coalesce(cp.brand, '')) LIKE ?
+                          OR lower(coalesce(cp.name, '')) LIKE ?
+                      )
                )
             """.trimIndent()
         } else ""
         val from = """
             FROM product_parent pp
-            LEFT JOIN (
-                SELECT DISTINCT ON (id) id, name
-                FROM (
-                    SELECT id, name, 0 AS source_priority FROM products_custom
-                    UNION ALL
-                    SELECT id, name, 1 AS source_priority FROM products_off
-                ) src
-                ORDER BY id, source_priority
-            ) p ON p.id = pp.parent_id
+            LEFT JOIN product_lookup p ON p.id = pp.parent_id
+            LEFT JOIN product_lookup c ON c.id = pp.child_id
             $filter
-            GROUP BY pp.parent_id, p.name
+            GROUP BY pp.parent_id, p.brand, p.name
         """.trimIndent()
         val filterArgs = if (trimmed.isNotBlank()) {
             listOf<Pair<IColumnType<*>, Any>>(
+                TextColumnType() to needle,
+                TextColumnType() to needle,
+                TextColumnType() to needle,
                 TextColumnType() to needle,
                 TextColumnType() to needle,
                 TextColumnType() to needle,
@@ -111,7 +122,7 @@ object CrmAdminService {
         } else emptyList()
 
         val totalCount = exec(
-            "SELECT count(*) FROM (SELECT pp.parent_id $from) grouped",
+            "WITH product_lookup AS ($productLookup) SELECT count(*) FROM (SELECT pp.parent_id $from) grouped",
             filterArgs,
             StatementType.SELECT,
         ) { rs -> if (rs.next()) rs.getInt(1) else 0 } ?: 0
@@ -121,9 +132,19 @@ object CrmAdminService {
 
         val entries = exec(
             """
+            WITH product_lookup AS ($productLookup)
             SELECT pp.parent_id,
+                   coalesce(p.brand, '') AS parent_brand,
                    p.name AS parent_name,
-                   string_agg(pp.child_id, ', ' ORDER BY pp.child_id) AS child_ids
+                   string_agg(pp.child_id, ', ' ORDER BY pp.child_id) AS child_ids,
+                   json_agg(
+                       json_build_object(
+                           'id', pp.child_id,
+                           'brand', coalesce(c.brand, ''),
+                           'name', coalesce(c.name, '')
+                       )
+                       ORDER BY pp.child_id
+                   ) AS child_details
             $from
             ORDER BY pp.parent_id
             LIMIT ? OFFSET ?
@@ -139,8 +160,10 @@ object CrmAdminService {
                     val parentId = rs.getString("parent_id")
                     add(parentId to mapOf(
                         "parent_id" to parentId,
+                        "parent_brand" to (rs.getString("parent_brand") ?: ""),
                         "parent_name" to (rs.getString("parent_name") ?: "Unbekannt"),
                         "child_ids" to (rs.getString("child_ids") ?: ""),
+                        "child_details" to (rs.getString("child_details") ?: "[]"),
                     ))
                 }
             }
