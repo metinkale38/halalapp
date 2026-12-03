@@ -6,6 +6,7 @@ import kotlinx.html.*
 
 fun HTML.datenschutzPage(isAdmin: Boolean = false) = template(
     "Datenschutzerklärung",
+    canonicalPath = "/datenschutz",
     isAdmin = isAdmin,
     titleBlock = {
         h1 { +"Datenschutzerklärung" }

@@ -8,6 +8,7 @@ import kotlinx.html.*
 
 fun HTML.searchPage(entity: SearchResult, isAdmin: Boolean = false) = template(
     "Suche nach \"${entity.query}\" - HalalApp",
+    robots = "noindex, follow",
     isAdmin = isAdmin,
     titleBlock = {
         h2 { +"Ergebnisse für: \"${entity.query}\"" }

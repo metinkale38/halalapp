@@ -28,6 +28,7 @@ fun Routing.detailRoutes() {
             }
         }
         get("/{id}/proposal") {
+            call.response.header("X-Robots-Tag", "noindex")
             val id = call.parameters["id"] ?: throw NotFoundException("ID not found")
 
 

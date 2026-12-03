@@ -2,3 +2,5 @@ User-agent: *
 Disallow: /crm/
 Disallow: /impressum
 Allow: /
+
+Sitemap: https://www.halalapp.de/sitemap.xml

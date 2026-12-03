@@ -41,9 +41,6 @@
   "orientation": "portrait",
   "url_handlers": [
     {
-      "origin": "https://halalapp.de.de"
-    },
-    {
       "origin": "https://www.halalapp.de"
     },
     {

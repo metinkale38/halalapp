@@ -1,6 +1,7 @@
 package dev.metinkale.halalapp.routes
 
 import dev.metinkale.halalapp.domain.Status
+import dev.metinkale.halalapp.server.BASE_URL
 import dev.metinkale.halalapp.server.FeatureFlags
 import dev.metinkale.halalapp.server.isAdmin
 import dev.metinkale.halalapp.service.CategoryService
@@ -18,7 +19,6 @@ import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 import kotlin.text.uppercase
 
-private const val BASE_URL = "https://halalapp.de"
 private const val PAGE_SIZE = 24
 
 fun Routing.categoryRoutes() {
@@ -75,7 +75,7 @@ fun Routing.categoryRoutes() {
                 }
             }
             SitemapService.indexableProducts().forEach {
-                appendLine("  <url><loc>$BASE_URL/product/$it</loc></url>")
+                appendLine("  <url><loc>$BASE_URL/product/${it.id}</loc><lastmod>${it.lastUpdated}</lastmod></url>")
             }
             appendLine("</urlset>")
         }

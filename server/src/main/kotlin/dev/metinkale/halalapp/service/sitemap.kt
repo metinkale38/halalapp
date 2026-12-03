@@ -8,19 +8,31 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+data class IndexableProduct(
+    val id: String,
+    val lastUpdated: LocalDate,
+)
 
 object SitemapService {
     private val manufacturerConfidences = Confidence.entries.filter { it >= Confidence.MANUFACTURER }
 
-    fun indexableProducts(): List<String> = transaction {
+    fun indexableProducts(): List<IndexableProduct> = transaction {
         val duplicates = ProductParentTable.select(ProductParentTable.childId)
         ProcessedProductsTable
-            .select(ProcessedProductsTable.id)
+            .select(ProcessedProductsTable.id, ProcessedProductsTable.lastUpdated)
             .where {
                 (ProcessedProductsTable.confidence inList manufacturerConfidences) and
                         ProcessedProductsTable.filter and
                         ProcessedProductsTable.id.notInSubQuery(duplicates)
             }
-            .map { it[ProcessedProductsTable.id].value }
+            .map {
+                IndexableProduct(
+                    id = it[ProcessedProductsTable.id].value,
+                    lastUpdated = it[ProcessedProductsTable.lastUpdated].atZone(ZoneOffset.UTC).toLocalDate(),
+                )
+            }
     }
 }

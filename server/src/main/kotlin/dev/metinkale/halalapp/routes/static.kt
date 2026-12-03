@@ -17,7 +17,10 @@ fun Routing.staticRoutes() {
         val insights = ProductInsightsService.preview(limit = 10)
         call.respondHtml { indexPage(insights, call.isAdmin()) }
     }
-    get("/scan") { call.respondHtml { barcodeScannerPage(call.isAdmin()) } }
+    get("/scan") {
+        call.response.header("X-Robots-Tag", "noindex")
+        call.respondHtml { barcodeScannerPage(call.isAdmin()) }
+    }
     get("/impressum") {
         call.response.header("X-Robots-Tag", "noindex")
         call.respondHtml { impressumPage(call.isAdmin()) }

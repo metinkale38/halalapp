@@ -1,5 +1,6 @@
 package dev.metinkale.halalapp.ui.component
 
+import dev.metinkale.halalapp.server.BASE_URL
 import kotlinx.html.*
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -21,6 +22,10 @@ private const val DEFAULT_DESCRIPTION =
 fun HTML.template(
     title: String = "HalalApp",
     description: String = DEFAULT_DESCRIPTION,
+    canonicalPath: String? = null,
+    robots: String? = null,
+    ogType: String = "website",
+    ogImage: String? = null,
     head: HEAD.() -> Unit = {},
     isAdmin: Boolean = false,
     titleBlock: (FlowContent.() -> Unit)? = null,
@@ -62,6 +67,32 @@ fun HTML.template(
         script { src = "/script.js?v=2" }
         title(title)
 
+        canonicalPath?.let {
+            link {
+                rel = "canonical"
+                href = BASE_URL + it
+            }
+        }
+        robots?.let {
+            meta {
+                name = "robots"
+                content = it
+            }
+        }
+        meta {
+            attributes["property"] = "og:type"
+            content = ogType
+        }
+        canonicalPath?.let {
+            meta {
+                attributes["property"] = "og:url"
+                content = BASE_URL + it
+            }
+        }
+        meta {
+            attributes["property"] = "og:site_name"
+            content = "HalalApp"
+        }
         meta {
             attributes["property"] = "og:title"
             content = title
@@ -72,7 +103,11 @@ fun HTML.template(
         }
         meta {
             attributes["property"] = "og:image"
-            content = "/assets/img.webp"
+            content = ogImage ?: "$BASE_URL/assets/img.webp"
+        }
+        meta {
+            name = "twitter:card"
+            content = "summary_large_image"
         }
         meta {
             name = "description"
@@ -122,7 +157,7 @@ fun HTML.template(
                         id = "share-button"
                         attributes["aria-label"] = "Teilen"
                         onClick = if (title == null)
-                            "shareContent(\"HalalApp.de\", \"Schau dir die HalalApp an: https://halalapp.de\")"
+                            "shareContent(\"HalalApp.de\", \"Schau dir die HalalApp an: $BASE_URL\")"
                         else
                             """shareContent("HalalApp.de", "Schau dir \"${
                                 title.replace(
