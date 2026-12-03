@@ -52,7 +52,7 @@ fun Application.authConfig() {
             )
             challenge { _, _ ->
                 val requestedUri = call.request.uri
-                call.respondRedirect("https://forum.halalapp.de/?loginAndRedirectTo=${"https://www.halalapp.de$requestedUri".encodeURLParameter()}")
+                call.respondRedirect("https://forum.halalapp.de/?loginAndRedirectTo=${"$BASE_URL$requestedUri".encodeURLParameter()}")
             }
             validate { credential ->
 

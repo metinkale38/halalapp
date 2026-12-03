@@ -5,6 +5,7 @@ import dev.metinkale.halalapp.server.isAdmin
 import dev.metinkale.halalapp.service.ProductInsightsService
 import dev.metinkale.halalapp.ui.insights.productInsightsPage
 import io.ktor.server.html.respondHtml
+import io.ktor.server.response.header
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 
@@ -18,6 +19,10 @@ fun Routing.productInsightsRoutes() {
             ?.mapNotNull { runCatching { Status.valueOf(it.uppercase()) }.getOrNull() }
             ?.toSet()
             ?: ProductInsightsService.defaultStatus
+
+        if (page > 1 || status != ProductInsightsService.defaultStatus) {
+            call.response.header("X-Robots-Tag", "noindex")
+        }
 
         val data = ProductInsightsService.page(page, INSIGHTS_PAGE_SIZE, status)
         call.respondHtml { productInsightsPage(data, call.isAdmin()) }

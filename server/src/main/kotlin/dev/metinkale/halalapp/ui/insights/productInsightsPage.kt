@@ -8,9 +8,14 @@ import dev.metinkale.halalapp.ui.component.template
 import dev.metinkale.halalapp.ui.search.productCard
 import kotlinx.html.*
 
+private val InsightsPage.isIndexable: Boolean
+    get() = page == 1 && status == ProductInsightsService.defaultStatus
+
 fun HTML.productInsightsPage(data: InsightsPage, isAdmin: Boolean = false) = template(
     title = "Neue Herstellerinformationen – HalalApp",
     description = "Zuletzt hinzugefügte Herstellerinformationen zu Produkten aus dem Supermarkt.",
+    canonicalPath = if (data.isIndexable) "/insights" else null,
+    robots = if (data.isIndexable) null else "noindex, follow",
     isAdmin = isAdmin,
     titleBlock = {
         h1 { +"Neue Herstellerinformationen" }

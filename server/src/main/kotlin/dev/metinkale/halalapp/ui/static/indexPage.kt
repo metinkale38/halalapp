@@ -39,6 +39,7 @@ private val forumCache = flow {
 
 fun HTML.indexPage(insights: List<InsightProduct> = emptyList(), isAdmin: Boolean = false) = template(
     title = "HalalApp – Dein smarter Begleiter im Supermarkt",
+    canonicalPath = "/",
     head = {
         script { src = "/pwa.js" }
     },

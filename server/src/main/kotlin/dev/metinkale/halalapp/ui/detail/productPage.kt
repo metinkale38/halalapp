@@ -8,6 +8,7 @@ import dev.metinkale.halalapp.db.entity.Ingredient
 import dev.metinkale.halalapp.db.entity.Product
 import dev.metinkale.halalapp.db.table.CategoriesTable
 import dev.metinkale.halalapp.db.table.ProductInsightsTable
+import dev.metinkale.halalapp.server.BASE_URL
 import dev.metinkale.halalapp.server.FeatureFlags
 import dev.metinkale.halalapp.service.CategoryService
 import dev.metinkale.halalapp.html.*
@@ -22,8 +23,13 @@ import kotlinx.html.*
 
 
 fun HTML.productPage(product: Product, isAdmin: Boolean = false) = template(
-    product.brand + " " + product.name + " - HalalApp",
+    title = "${productTitle(product)} - HalalApp",
+    description = productDescription(product),
+    canonicalPath = "/product/${product.id}",
+    ogType = "product",
+    ogImage = absoluteImageUrl(product.images.getFrontPhoto(300)),
     isAdmin = isAdmin,
+    head = { productStructuredData(product) },
     titleBlock = {
         if (FeatureFlags.CATEGORIES_VISIBLE_FOR_USERS || isAdmin) {
             productCategoryLinks(product.categoryId)
@@ -49,6 +55,9 @@ fun HTML.productPage(product: Product, isAdmin: Boolean = false) = template(
 
             img(classes = imgClasses) {
                 attributes.put("referrerpolicy", "no-referrer")
+                attributes.put("decoding", "async")
+                attributes.put("fetchpriority", "high")
+                alt = "${productTitle(product)} (Barcode ${product.id})"
                 src = product.images.getFrontPhoto(300)
                 onClick = "classList.toggle('imagefullscreen')"
             }
@@ -165,7 +174,7 @@ fun HTML.productPage(product: Product, isAdmin: Boolean = false) = template(
                                             a {
                                                 it.classification.url?.takeIf { it.isNotBlank() }?.let { url ->
                                                     if (url.contains("forum.halalapp.de")) {
-                                                        href = url + "?backTo=https://halalapp.de/product/${product.id}"
+                                                        href = url + "?backTo=$BASE_URL/product/${product.id}"
                                                     }
                                                 }
 
@@ -210,6 +219,83 @@ fun HTML.productPage(product: Product, isAdmin: Boolean = false) = template(
     }
 }
 
+
+private fun productTitle(product: Product): String =
+    listOf(product.brand, product.name)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+        .ifBlank { "Produkt" }
+
+private fun productDescription(product: Product): String {
+    val brand = product.brand.ifBlank { "Produkt" }
+    val status = product.status.filter { it != Status.INCOMPLETE }.joinToString(", ") { it.value }
+    val short = "$brand ${product.name} im Halal-Check: Zutaten, Allergene und Status."
+    val detailed = "$brand ${product.name} im Halal-Check${if (status.isNotBlank()) ": $status" else ""} – " +
+            "Zutaten, Allergene und Hinweise (Barcode ${product.id})."
+    return if (detailed.length <= 160) detailed else short
+}
+
+private fun HEAD.productStructuredData(product: Product) {
+    val name = productTitle(product)
+    val description = productDescription(product)
+    val status = product.status.filter { it != Status.INCOMPLETE }.joinToString(", ") { it.value }
+    val gtinKey = when (product.id.length) {
+        8 -> "gtin8"
+        12 -> "gtin12"
+        13 -> "gtin13"
+        14 -> "gtin14"
+        else -> null
+    }
+    val image = absoluteImageUrl(product.images.getFrontPhoto(300))
+    val productJson = buildString {
+        append("{\"@context\":\"https://schema.org\",\"@type\":\"Product\"")
+        append(",\"name\":\"").append(jsonEscape(name)).append('"')
+        if (product.brand.isNotBlank()) {
+            append(",\"brand\":{\"@type\":\"Brand\",\"name\":\"").append(jsonEscape(product.brand)).append("\"}")
+        }
+        append(",\"sku\":\"").append(jsonEscape(product.id)).append('"')
+        if (gtinKey != null) {
+            append(",\"").append(gtinKey).append("\":\"").append(jsonEscape(product.id)).append('"')
+        }
+        append(",\"image\":[\"").append(jsonEscape(image)).append("\"]")
+        append(",\"description\":\"").append(jsonEscape(description)).append('"')
+        if (status.isNotBlank()) {
+            append(",\"additionalProperty\":[{\"@type\":\"PropertyValue\",\"name\":\"Halal-Status\",\"value\":\"")
+            append(jsonEscape(status)).append("\"}]")
+        }
+        append('}')
+    }
+    val breadcrumbJson = buildString {
+        append("{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[")
+        append("{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Startseite\",\"item\":\"").append(BASE_URL).append("/\"},")
+        append("{\"@type\":\"ListItem\",\"position\":2,\"name\":\"").append(jsonEscape(name))
+        append("\",\"item\":\"").append(BASE_URL).append("/product/").append(jsonEscape(product.id)).append("\"}]}")
+    }
+    script {
+        attributes["type"] = "application/ld+json"
+        unsafe { +productJson }
+    }
+    script {
+        attributes["type"] = "application/ld+json"
+        unsafe { +breadcrumbJson }
+    }
+}
+
+private fun absoluteImageUrl(url: String): String =
+    if (url.startsWith("http://") || url.startsWith("https://")) url else BASE_URL + url
+
+private fun jsonEscape(value: String): String = buildString {
+    value.forEach { c ->
+        when (c) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (c < ' ') append("\\u%04x".format(c.code)) else append(c)
+        }
+    }
+}
 
 private val GermanDateTimeFormat = LocalDate.Format {
     day(Padding.ZERO)

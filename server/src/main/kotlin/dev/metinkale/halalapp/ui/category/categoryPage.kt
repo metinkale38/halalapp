@@ -2,16 +2,15 @@ package dev.metinkale.halalapp.ui.category
 
 import dev.metinkale.halalapp.db.entity.Category
 import dev.metinkale.halalapp.domain.Status
-import dev.metinkale.halalapp.service.CategoryHub
+import dev.metinkale.halalapp.server.BASE_URL
 import dev.metinkale.halalapp.server.FeatureFlags
+import dev.metinkale.halalapp.service.CategoryHub
 import dev.metinkale.halalapp.service.CategoryService
 import dev.metinkale.halalapp.service.CategoryStats
 import dev.metinkale.halalapp.ui.component.card
 import dev.metinkale.halalapp.ui.component.template
 import dev.metinkale.halalapp.ui.search.productCard
 import kotlinx.html.*
-
-private const val BASE_URL = "https://halalapp.de"
 
 fun HTML.categoryHubPage(
     hub: CategoryHub,
