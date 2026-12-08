@@ -2,6 +2,7 @@ package dev.metinkale.halalapp.ui.crm
 
 import dev.metinkale.halalapp.db.entity.Entity
 import dev.metinkale.halalapp.db.table.CrmTable
+import dev.metinkale.halalapp.db.table.ProductParentTable
 import dev.metinkale.halalapp.db.table.ProposalsTable
 import dev.metinkale.halalapp.domain.Status
 import dev.metinkale.halalapp.ui.component.card
@@ -61,6 +62,9 @@ fun <T : Entity> HTML.proposalsPage(table: CrmTable<T>) {
                     }
 
                     div(classes = "rounded-xl border border-gray-100 bg-gray-50 p-4") {
+                        val oldDisplayValues = proposal.oldJson?.let { table.displayValues(it) }
+                        val newDisplayValues = table.displayValues(proposal.json)
+
                         fun FlowContent.print(name: String, value: String?, valueOld: String?) {
                             div(classes = "grid grid-cols-1 gap-1 border-b border-gray-200 py-2 text-sm last:border-b-0 sm:grid-cols-[10rem_1fr]") {
                                 span(classes = "font-semibold text-gray-600") { +name }
@@ -86,6 +90,19 @@ fun <T : Entity> HTML.proposalsPage(table: CrmTable<T>) {
                                     print(field.label, proposal.json[field.name], null)
                                 }
                             }
+                        }
+
+                        if (table === ProductParentTable) {
+                            print(
+                                "Marke + Name (Hauptprodukt)",
+                                newDisplayValues["parent_label"],
+                                oldDisplayValues?.get("parent_label"),
+                            )
+                            print(
+                                "Marke + Name (Dublette)",
+                                newDisplayValues["child_label"],
+                                oldDisplayValues?.get("child_label"),
+                            )
                         }
                     }
 

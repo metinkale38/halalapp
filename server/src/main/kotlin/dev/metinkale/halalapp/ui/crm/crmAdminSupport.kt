@@ -46,8 +46,10 @@ fun <T : Entity> CrmTable<T>.displayValues(values: Map<String, String>): Map<Str
     return values + mapOf(
         "child_brand" to child?.brand.orEmpty(),
         "child_name" to productName(values["child_id"].orEmpty(), child),
+        "child_label" to productLabel(child),
         "parent_brand" to parent?.brand.orEmpty(),
         "parent_name" to productName(values["parent_id"].orEmpty(), parent),
+        "parent_label" to productLabel(parent),
     )
 }
 
@@ -55,8 +57,10 @@ fun <T : Entity> CrmTable<T>.fieldLabel(name: String): String = when (name) {
     "child_id" -> "Dublette (Barcode)"
     "child_name" -> "Dublette"
     "child_ids" -> "Dubletten"
+    "child_label" -> "Marke + Name (Dublette)"
     "parent_id" -> "EAN (Hauptprodukt)"
     "parent_name" -> "Marke + Name (Hauptprodukt)"
+    "parent_label" -> "Marke + Name (Hauptprodukt)"
     else -> getCrmFields().firstOrNull { it.name == name }?.label ?: name
 }
 
@@ -77,6 +81,12 @@ private fun productName(id: String, info: ProductInfo?): String = when {
     id.isBlank() -> "–"
     else -> "Unbekannt"
 }
+
+private fun productLabel(info: ProductInfo?): String =
+    listOfNotNull(
+        info?.brand?.takeIf { it.isNotBlank() },
+        info?.name?.takeIf { it.isNotBlank() },
+    ).joinToString(" ")
 
 val <T : Entity> CrmTable<T>.listFieldNames: List<String>
     get() = when (this) {
