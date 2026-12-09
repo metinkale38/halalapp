@@ -29,7 +29,7 @@ fun HTML.productPage(product: Product, isAdmin: Boolean = false) = template(
     ogType = "product",
     ogImage = absoluteImageUrl(product.images.getFrontPhoto(300)),
     isAdmin = isAdmin,
-    head = { productStructuredData(product) },
+    head = { productBreadcrumbStructuredData(product) },
     titleBlock = {
         if (FeatureFlags.CATEGORIES_VISIBLE_FOR_USERS || isAdmin) {
             productCategoryLinks(product.categoryId)
@@ -235,45 +235,13 @@ private fun productDescription(product: Product): String {
     return if (detailed.length <= 160) detailed else short
 }
 
-private fun HEAD.productStructuredData(product: Product) {
+private fun HEAD.productBreadcrumbStructuredData(product: Product) {
     val name = productTitle(product)
-    val description = productDescription(product)
-    val status = product.status.filter { it != Status.INCOMPLETE }.joinToString(", ") { it.value }
-    val gtinKey = when (product.id.length) {
-        8 -> "gtin8"
-        12 -> "gtin12"
-        13 -> "gtin13"
-        14 -> "gtin14"
-        else -> null
-    }
-    val image = absoluteImageUrl(product.images.getFrontPhoto(300))
-    val productJson = buildString {
-        append("{\"@context\":\"https://schema.org\",\"@type\":\"Product\"")
-        append(",\"name\":\"").append(jsonEscape(name)).append('"')
-        if (product.brand.isNotBlank()) {
-            append(",\"brand\":{\"@type\":\"Brand\",\"name\":\"").append(jsonEscape(product.brand)).append("\"}")
-        }
-        append(",\"sku\":\"").append(jsonEscape(product.id)).append('"')
-        if (gtinKey != null) {
-            append(",\"").append(gtinKey).append("\":\"").append(jsonEscape(product.id)).append('"')
-        }
-        append(",\"image\":[\"").append(jsonEscape(image)).append("\"]")
-        append(",\"description\":\"").append(jsonEscape(description)).append('"')
-        if (status.isNotBlank()) {
-            append(",\"additionalProperty\":[{\"@type\":\"PropertyValue\",\"name\":\"Halal-Status\",\"value\":\"")
-            append(jsonEscape(status)).append("\"}]")
-        }
-        append('}')
-    }
     val breadcrumbJson = buildString {
         append("{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[")
         append("{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Startseite\",\"item\":\"").append(BASE_URL).append("/\"},")
         append("{\"@type\":\"ListItem\",\"position\":2,\"name\":\"").append(jsonEscape(name))
         append("\",\"item\":\"").append(BASE_URL).append("/product/").append(jsonEscape(product.id)).append("\"}]}")
-    }
-    script {
-        attributes["type"] = "application/ld+json"
-        unsafe { +productJson }
     }
     script {
         attributes["type"] = "application/ld+json"
