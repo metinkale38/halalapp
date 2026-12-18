@@ -158,7 +158,7 @@ fun Routing.productChangeRoutes() = authenticated {
                 currentCategoryName = product.categoryId
                     ?.let { CategoriesTable.findById(it)?.name ?: it }
                     ?: "Keine Kategorie",
-                categories = CategoriesTable.leafOrdered().map { it.id to it.name },
+                categories = CategoriesTable.allOrdered(),
                 proposedCategoryId = product.categoryId,
             )
         }
@@ -188,7 +188,7 @@ fun Routing.productChangeRoutes() = authenticated {
                     currentCategoryName = product.categoryId
                         ?.let { CategoriesTable.findById(it)?.name ?: it }
                         ?: "Keine Kategorie",
-                    categories = CategoriesTable.leafOrdered().map { it.id to it.name },
+                    categories = CategoriesTable.allOrdered(),
                     proposedCategoryId = categoryId,
                     note = params["note"].orEmpty(),
                     error = e.message,

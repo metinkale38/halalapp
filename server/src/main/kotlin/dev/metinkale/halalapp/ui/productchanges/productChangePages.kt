@@ -1,6 +1,8 @@
 package dev.metinkale.halalapp.ui.productchanges
 
+import dev.metinkale.halalapp.db.entity.OTHER_CATEGORY_ID
 import dev.metinkale.halalapp.db.entity.Proposal
+import dev.metinkale.halalapp.db.entity.Category
 import dev.metinkale.halalapp.db.table.CategoriesTable
 import dev.metinkale.halalapp.domain.RequestStatus
 import dev.metinkale.halalapp.domain.Status
@@ -73,7 +75,7 @@ fun HTML.productCategoryFormPage(
     productId: String,
     productName: String,
     currentCategoryName: String,
-    categories: List<Pair<String, String>>,
+    categories: List<Category>,
     proposedCategoryId: String?,
     note: String = "",
     error: String? = null,
@@ -94,12 +96,47 @@ fun HTML.productCategoryFormPage(
             formGroup {
                 staticField("Barcode", "id", productId)
                 staticField("Aktuelle Kategorie", "currentCategory", currentCategoryName)
-                selectField(
-                    "Neue Kategorie",
-                    "categoryId",
-                    listOf("" to "Bitte wählen") + categories,
-                    proposedCategoryId,
-                )
+                label {
+                    span(classes = "text-sm font-medium text-gray-700 mb-1") { +"Neue Kategorie" }
+                    select(
+                        classes =
+                            "w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    ) {
+                        name = "categoryId"
+                        option {
+                            value = ""
+                            if (proposedCategoryId.isNullOrBlank()) selected = true
+                            +"Bitte wählen"
+                        }
+                        val childrenByParent = categories
+                            .filter { it.parentId != null }
+                            .groupBy { it.parentId!! }
+                        categories
+                            .filter { it.parentId == null }
+                            .sortedWith(compareBy<Category> { it.id == OTHER_CATEGORY_ID }.thenBy { it.name })
+                            .forEach { parent ->
+                                val children = childrenByParent[parent.id].orEmpty().sortedBy { it.name }
+                                if (children.isEmpty()) {
+                                    option {
+                                        value = parent.id
+                                        if (parent.id == proposedCategoryId) selected = true
+                                        +parent.name
+                                    }
+                                } else {
+                                    optGroup {
+                                        label = parent.name
+                                        children.forEach { child ->
+                                            option {
+                                                value = child.id
+                                                if (child.id == proposedCategoryId) selected = true
+                                                +child.name
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                    }
+                }
                 textAreaField("Notiz / Begründung (optional)", "note", note) {
                     rows = "3"
                     placeholder = "z. B. Herstellerangabe oder Link zur Quelle"
