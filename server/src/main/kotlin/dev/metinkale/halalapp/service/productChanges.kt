@@ -3,9 +3,11 @@ package dev.metinkale.halalapp.service
 import dev.metinkale.halalapp.db.entity.IgnoredIngredient
 import dev.metinkale.halalapp.db.entity.ProductImages
 import dev.metinkale.halalapp.db.entity.ProductOverride
+import dev.metinkale.halalapp.db.table.CategoriesTable
 import dev.metinkale.halalapp.db.table.ClassificationsTable
 import dev.metinkale.halalapp.db.table.IngredientsTable
 import dev.metinkale.halalapp.db.table.ProcessedProductsTable
+import dev.metinkale.halalapp.db.table.ProductCategoryOverridesTable
 import dev.metinkale.halalapp.db.table.ProductIgnoredIngredientsTable
 import dev.metinkale.halalapp.db.table.ProductImagesTable
 import dev.metinkale.halalapp.db.table.ProductOverridesTable
@@ -28,10 +30,18 @@ import java.time.Instant
 
 const val PRODUCT_MASTERDATA_ENTITY = "product_masterdata"
 const val PRODUCT_INGREDIENT_IGNORE_ENTITY = "product_ingredient_ignore"
+const val PRODUCT_CATEGORY_ENTITY = "product_category"
+
+private val PRODUCT_CHANGE_ENTITIES = listOf(
+    PRODUCT_MASTERDATA_ENTITY,
+    PRODUCT_INGREDIENT_IGNORE_ENTITY,
+    PRODUCT_CATEGORY_ENTITY,
+)
 
 enum class ProductChangeType(val entityType: String) {
     MASTERDATA(PRODUCT_MASTERDATA_ENTITY),
     IGNORED_INGREDIENTS(PRODUCT_INGREDIENT_IGNORE_ENTITY),
+    CATEGORY(PRODUCT_CATEGORY_ENTITY),
     ;
 }
 
@@ -48,6 +58,13 @@ data class ProductIngredientIgnoreSubmission(
     val barcode: String,
     val ingredientIds: List<String>,
     val reason: String,
+    val note: String,
+    val creator: String,
+)
+
+data class ProductCategorySubmission(
+    val barcode: String,
+    val categoryId: String,
     val note: String,
     val creator: String,
 )
@@ -70,6 +87,10 @@ data class ProductChangeProposalView(
     val proposedName: String?,
     val proposedBrand: String?,
     val proposedImageDataUri: String?,
+    val currentCategoryId: String?,
+    val currentCategoryName: String?,
+    val proposedCategoryId: String?,
+    val proposedCategoryName: String?,
     val ignoredIngredients: List<CriticalIngredientView>,
     val reason: String,
     val note: String,
@@ -90,6 +111,8 @@ data class ManagedProductOverride(
     val name: String?,
     val brand: String?,
     val imageUrl: String?,
+    val categoryId: String?,
+    val categoryName: String?,
     val ignoredIngredients: List<ManagedIgnoredIngredient>,
 )
 
@@ -183,6 +206,30 @@ object ProductChangeService {
         }
     }
 
+    fun submitCategory(input: ProductCategorySubmission): String {
+        val barcode = input.barcode.trim()
+        require(barcode.isNotBlank()) { "Barcode ist erforderlich." }
+        val product = ProcessedProductsTable.findById(barcode)
+            ?: throw IllegalArgumentException("Produkt nicht gefunden.")
+        val categoryId = validateLeafCategory(input.categoryId)
+        require(categoryId != product.categoryId) { "Es wurde keine Änderung eingereicht." }
+        requireNoOpenProposal(PRODUCT_CATEGORY_ENTITY, barcode)
+
+        return transaction {
+            ProposalsTable.insertReturning(listOf(ProposalsTable.id)) {
+                it[ProposalsTable.entityType] = PRODUCT_CATEGORY_ENTITY
+                it[ProposalsTable.json] = mapOf(
+                    "id" to barcode,
+                    "categoryId" to categoryId,
+                )
+                it[ProposalsTable.note] = input.note.trim()
+                it[ProposalsTable.creator] = input.creator
+                it[ProposalsTable.status] = RequestStatus.PENDING
+                it[ProposalsTable.date] = Instant.now()
+            }.first()[ProposalsTable.id].value
+        }
+    }
+
     fun criticalIngredients(barcode: String): List<CriticalIngredientView> = transaction {
         ClassificationsTable.cacheAll()
         IngredientsTable.cacheAll()
@@ -237,10 +284,7 @@ object ProductChangeService {
     fun findProposals(): List<ProductChangeProposalView> = transaction {
         val proposals = ProposalsTable.selectAll().where {
             (ProposalsTable.status eq RequestStatus.PENDING) and
-                    (ProposalsTable.entityType inList listOf(
-                        PRODUCT_MASTERDATA_ENTITY,
-                        PRODUCT_INGREDIENT_IGNORE_ENTITY,
-                    ))
+                    (ProposalsTable.entityType inList PRODUCT_CHANGE_ENTITIES)
         }.orderBy(ProposalsTable.date).map { ProposalsTable.map(it) }
 
         proposals.mapNotNull { proposal ->
@@ -250,8 +294,10 @@ object ProductChangeService {
             val type = when (proposal.entityType) {
                 PRODUCT_MASTERDATA_ENTITY -> ProductChangeType.MASTERDATA
                 PRODUCT_INGREDIENT_IGNORE_ENTITY -> ProductChangeType.IGNORED_INGREDIENTS
+                PRODUCT_CATEGORY_ENTITY -> ProductChangeType.CATEGORY
                 else -> return@mapNotNull null
             }
+            val proposedCategoryId = proposal.json["categoryId"]?.takeIf { it.isNotBlank() }
             ProductChangeProposalView(
                 proposalId = proposal.id,
                 type = type,
@@ -262,6 +308,10 @@ object ProductChangeService {
                 proposedName = proposal.json["name"],
                 proposedBrand = proposal.json["brand"],
                 proposedImageDataUri = proposal.json["frontImage"],
+                currentCategoryId = product.categoryId,
+                currentCategoryName = categoryName(product.categoryId),
+                proposedCategoryId = proposedCategoryId,
+                proposedCategoryName = categoryName(proposedCategoryId),
                 ignoredIngredients = if (type == ProductChangeType.IGNORED_INGREDIENTS) {
                     val allowed = criticalIngredients(barcode).associateBy { it.id }
                     proposal.json["ingredients"].orEmpty()
@@ -283,10 +333,7 @@ object ProductChangeService {
             val proposal = ProposalsTable.selectAll().where {
                 (ProposalsTable.id eq proposalId) and
                         (ProposalsTable.status eq RequestStatus.PENDING) and
-                        (ProposalsTable.entityType inList listOf(
-                            PRODUCT_MASTERDATA_ENTITY,
-                            PRODUCT_INGREDIENT_IGNORE_ENTITY,
-                        ))
+                        (ProposalsTable.entityType inList PRODUCT_CHANGE_ENTITIES)
             }.map { ProposalsTable.map(it) }
                 .singleOrNull() ?: throw IllegalArgumentException("Vorschlag nicht gefunden oder bereits bearbeitet.")
 
@@ -334,6 +381,21 @@ object ProductChangeService {
                         .joinToString(";")
                     markApproved(proposalId, mapOf("id" to barcode, "ignoredIngredients" to old), mapOf("id" to barcode, "ignoredIngredients" to updated))
                 }
+
+                PRODUCT_CATEGORY_ENTITY -> {
+                    val categoryId = validateLeafCategory(json["categoryId"].orEmpty())
+                    val oldValues = product.categoryId?.let { mapOf("id" to barcode, "categoryId" to it) }
+                    ProductCategoryOverridesTable.upsert(
+                        id = barcode,
+                        categoryId = categoryId,
+                        actor = proposal.creator,
+                    )
+                    markApproved(
+                        proposalId,
+                        oldValues ?: mapOf("id" to barcode),
+                        mapOf("id" to barcode, "categoryId" to categoryId),
+                    )
+                }
             }
             barcode
         }
@@ -345,28 +407,28 @@ object ProductChangeService {
         ProposalsTable.update({
             (ProposalsTable.id eq proposalId) and
                     (ProposalsTable.status eq RequestStatus.PENDING) and
-                    (ProposalsTable.entityType inList listOf(
-                        PRODUCT_MASTERDATA_ENTITY,
-                        PRODUCT_INGREDIENT_IGNORE_ENTITY,
-                    ))
+                    (ProposalsTable.entityType inList PRODUCT_CHANGE_ENTITIES)
         }) {
             it[ProposalsTable.status] = RequestStatus.REJECTED
         }
     }
 
     fun findHistory(limit: Int = 100) = transaction {
-        (ProposalsTable.findHistory(PRODUCT_MASTERDATA_ENTITY, limit) +
-                ProposalsTable.findHistory(PRODUCT_INGREDIENT_IGNORE_ENTITY, limit))
+        PRODUCT_CHANGE_ENTITIES
+            .flatMap { ProposalsTable.findHistory(it, limit) }
             .sortedByDescending { it.date }
+            .take(limit)
     }
 
     fun managedOverrides(): List<ManagedProductOverride> = transaction {
         val overrides = ProductOverridesTable.allOverrides()
         val ignored = ProductIgnoredIngredientsTable.allByProduct()
-        (overrides.keys + ignored.keys).sorted().map { barcode ->
+        val categoryOverrides = ProductCategoryOverridesTable.allOverrides()
+        (overrides.keys + ignored.keys + categoryOverrides.keys).sorted().map { barcode ->
             val override = overrides[barcode]
             val source = ProductsOffTable.selectAll().where { ProductsOffTable.id eq barcode }
                 .singleOrNull()
+            val categoryId = categoryOverrides[barcode]
             ManagedProductOverride(
                 barcode = barcode,
                 sourceName = source?.get(ProductsOffTable.name).orEmpty(),
@@ -374,6 +436,8 @@ object ProductChangeService {
                 name = override?.name,
                 brand = override?.brand,
                 imageUrl = override?.frontImageVersion?.let { "/image/$barcode?v=$it" },
+                categoryId = categoryId,
+                categoryName = categoryName(categoryId),
                 ignoredIngredients = ProductIgnoredIngredientsTable.find(barcode).map { entry ->
                     ManagedIgnoredIngredient(
                         ingredientId = entry.ingredientId,
@@ -386,8 +450,48 @@ object ProductChangeService {
     }
 
     fun openProposalCount(): Long =
-        ProposalsTable.numberOfOpenRequests(PRODUCT_MASTERDATA_ENTITY) +
-                ProposalsTable.numberOfOpenRequests(PRODUCT_INGREDIENT_IGNORE_ENTITY)
+        PRODUCT_CHANGE_ENTITIES.sumOf { ProposalsTable.numberOfOpenRequests(it) }
+
+    fun updateCategoryOverride(barcode: String, categoryId: String, actor: String) {
+        require(ProcessedProductsTable.findById(barcode) != null) { "Produkt nicht gefunden." }
+        val newCategoryId = validateLeafCategory(categoryId)
+        val oldCategoryId = ProductCategoryOverridesTable.find(barcode)?.categoryId
+        require(newCategoryId != oldCategoryId) { "Es wurde keine Änderung eingereicht." }
+        transaction {
+            ProductCategoryOverridesTable.upsert(
+                id = barcode,
+                categoryId = newCategoryId,
+                actor = actor,
+            )
+            ProposalsTable.recordDirectChange(
+                entityType = PRODUCT_CATEGORY_ENTITY,
+                oldValues = buildMap {
+                    put("id", barcode)
+                    oldCategoryId?.let { put("categoryId", it) }
+                },
+                newValues = mapOf("id" to barcode, "categoryId" to newCategoryId),
+                creator = actor,
+                note = "Direkte Admin-Änderung",
+            )
+        }
+        reprocess(barcode)
+    }
+
+    fun clearCategoryOverride(barcode: String, actor: String) {
+        val old = ProductCategoryOverridesTable.find(barcode)
+            ?: throw IllegalArgumentException("Kategorie-Override nicht gefunden.")
+        transaction {
+            ProductCategoryOverridesTable.deleteOverride(barcode)
+            ProposalsTable.recordDirectChange(
+                entityType = PRODUCT_CATEGORY_ENTITY,
+                oldValues = mapOf("id" to barcode, "categoryId" to old.categoryId),
+                newValues = mapOf("id" to barcode),
+                creator = actor,
+                note = "Override entfernt",
+            )
+        }
+        reprocess(barcode)
+    }
 
     fun updateOverride(
         barcode: String,
@@ -497,6 +601,7 @@ object ProductChangeService {
         requireOffProduct(barcode)
         val old = ProductOverridesTable.find(barcode)
         val oldIgnored = ProductIgnoredIngredientsTable.find(barcode).map { it.ingredientId }.sorted().joinToString(";")
+        val oldCategoryId = ProductCategoryOverridesTable.find(barcode)?.categoryId
         transaction {
             if (old != null) {
                 ProposalsTable.recordDirectChange(
@@ -521,8 +626,18 @@ object ProductChangeService {
                     note = "Override entfernt",
                 )
             }
+            if (oldCategoryId != null) {
+                ProposalsTable.recordDirectChange(
+                    entityType = PRODUCT_CATEGORY_ENTITY,
+                    oldValues = mapOf("id" to barcode, "categoryId" to oldCategoryId),
+                    newValues = mapOf("id" to barcode),
+                    creator = actor,
+                    note = "Override entfernt",
+                )
+            }
             ProductOverridesTable.deleteOverride(barcode)
             ProductIgnoredIngredientsTable.deleteForProduct(barcode)
+            ProductCategoryOverridesTable.deleteOverride(barcode)
             ProductImagesTable.delete(barcode)
         }
         reprocess(barcode)
@@ -531,6 +646,20 @@ object ProductChangeService {
     fun validateProductExists(barcode: String) {
         requireOffProduct(barcode)
     }
+
+    private fun validateLeafCategory(raw: String): String {
+        val id = raw.trim()
+        require(id.isNotBlank()) { "Bitte eine Kategorie auswählen." }
+        val category = CategoriesTable.findById(id)
+            ?: throw IllegalArgumentException("Die ausgewählte Kategorie existiert nicht.")
+        require(CategoriesTable.children(category.id).isEmpty()) {
+            "Bitte eine Unterkategorie auswählen."
+        }
+        return id
+    }
+
+    private fun categoryName(id: String?): String? =
+        id?.let { CategoriesTable.findById(it)?.name ?: it }
 
     private fun requireNoOpenProposal(entityType: String, barcode: String) {
         val open = ProposalsTable.findOpenRequests(entityType)

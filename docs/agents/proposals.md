@@ -15,6 +15,9 @@ wenn tatsächlich ein Vorschlag eingereicht oder geprüft werden soll.
 - Falsch übernommene Zutat eines OFF-Produkts: `/crm/product_ingredient_ignore/new?product_id=<barcode>`.
   Die Zutat wird nur für dieses Produkt von der Bewertung ausgeschlossen; die
   OFF-Rohdaten bleiben unverändert.
+- Kategorie eines Produkts korrigieren: `/crm/product_category/new?product_id=<barcode>`.
+  Die gewählte Kategorie wird als Vorschlag eingereicht und nach Admin-Freigabe
+  dauerhaft als Produkt-Kategorie-Override übernommen.
 - Nicht vorhandenes Produkt: Custom-Produkt über `/crm/products_custom/new`
   einreichen. Der Server lehnt das ab, wenn der Barcode bereits in OpenFoodFacts
   oder HalalApp existiert.
