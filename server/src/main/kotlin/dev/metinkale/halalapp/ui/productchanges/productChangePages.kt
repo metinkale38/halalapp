@@ -1,11 +1,13 @@
 package dev.metinkale.halalapp.ui.productchanges
 
 import dev.metinkale.halalapp.db.entity.Proposal
+import dev.metinkale.halalapp.db.table.CategoriesTable
 import dev.metinkale.halalapp.domain.RequestStatus
 import dev.metinkale.halalapp.domain.Status
 import dev.metinkale.halalapp.html.formGroup
 import dev.metinkale.halalapp.service.CriticalIngredientView
 import dev.metinkale.halalapp.service.ManagedProductOverride
+import dev.metinkale.halalapp.service.PRODUCT_CATEGORY_ENTITY
 import dev.metinkale.halalapp.service.PRODUCT_MASTERDATA_ENTITY
 import dev.metinkale.halalapp.service.ProductChangeProposalView
 import dev.metinkale.halalapp.service.ProductChangeType
@@ -59,6 +61,49 @@ fun HTML.productMasterDataFormPage(
                 )
                 textAreaField("Quelle / Begründung (optional)", "note", note) {
                     rows = "4"
+                    placeholder = "z. B. Herstellerangabe oder Link zur Quelle"
+                }
+                submitButton("Vorschlag senden")
+            }
+        }
+    }
+}
+
+fun HTML.productCategoryFormPage(
+    productId: String,
+    productName: String,
+    currentCategoryName: String,
+    categories: List<Pair<String, String>>,
+    proposedCategoryId: String?,
+    note: String = "",
+    error: String? = null,
+) = template(
+    "Kategorie vorschlagen - HalalApp",
+    titleBlock = {
+        h2 { +"Kategorie vorschlagen" }
+        h4 { +productName }
+        h4 { +"Barcode: $productId" }
+    },
+) {
+    card("m-auto w-full") {
+        error?.let { showError(it) }
+        p(classes = "mb-4 text-sm text-gray-600") {
+            +"Dein Vorschlag wird als Änderung eingereicht und nach Prüfung dauerhaft übernommen."
+        }
+        form(action = "/crm/product_category/new", method = FormMethod.post) {
+            formGroup {
+                staticField("Barcode", "id", productId)
+                staticField("Aktuelle Kategorie", "currentCategory", currentCategoryName)
+                selectField(
+                    "Neue Kategorie",
+                    "categoryId",
+                    listOf("" to "Bitte wählen") + categories,
+                    proposedCategoryId,
+                ) {
+                    required = true
+                }
+                textAreaField("Notiz / Begründung (optional)", "note", note) {
+                    rows = "3"
                     placeholder = "z. B. Herstellerangabe oder Link zur Quelle"
                 }
                 submitButton("Vorschlag senden")
@@ -177,6 +222,14 @@ fun HTML.productChangeAdminPage(proposals: List<ProductChangeProposalView>) = te
                             }
                         }
                     }
+                } else if (proposal.type == ProductChangeType.CATEGORY) {
+                    div(classes = "grid grid-cols-1 gap-3 rounded-xl border border-gray-100 bg-gray-50 p-4 sm:grid-cols-2") {
+                        changeValue(
+                            "Kategorie",
+                            proposal.currentCategoryName ?: "Keine Kategorie",
+                            proposal.proposedCategoryName,
+                        )
+                    }
                 } else {
                     ul(classes = "list-disc space-y-1 pl-5 text-sm text-gray-800") {
                         proposal.ignoredIngredients.forEach { ingredient ->
@@ -243,7 +296,11 @@ fun HTML.productChangeHistoryPage(history: List<Proposal>) = template(
                 div {
                     p(classes = "text-sm font-semibold text-gray-900") {
                         +proposal.entityType.let {
-                            if (it == PRODUCT_MASTERDATA_ENTITY) "Stammdaten" else "Fehlerhafte Zutat"
+                            when (it) {
+                                PRODUCT_MASTERDATA_ENTITY -> "Stammdaten"
+                                PRODUCT_CATEGORY_ENTITY -> "Kategorie"
+                                else -> "Fehlerhafte Zutat"
+                            }
                         }
                         +" · "
                         +proposal.json["id"].orEmpty()
@@ -288,7 +345,10 @@ fun HTML.productChangeHistoryPage(history: List<Proposal>) = template(
     }
 }
 
-fun HTML.productChangeManagePage(overrides: List<ManagedProductOverride>) = template(
+fun HTML.productChangeManagePage(
+    overrides: List<ManagedProductOverride>,
+    categoryOptions: List<Pair<String, String>> = emptyList(),
+) = template(
     "Produkt-Overrides verwalten - CRM",
     head = { loadPhotoNormalizer() },
     titleBlock = {
@@ -345,6 +405,31 @@ fun HTML.productChangeManagePage(overrides: List<ManagedProductOverride>) = temp
                 }
             }
 
+            div(classes = "flex flex-col gap-2") {
+                h4(classes = "text-sm font-semibold text-gray-700") { +"Kategorie-Override" }
+                override.categoryId?.let { categoryId ->
+                    p(classes = "text-sm text-gray-600") {
+                        +"Aktuell: "
+                        +(override.categoryName ?: categoryId)
+                    }
+                }
+                form(
+                    action = "/crm/product_changes/manage/${override.barcode}/category",
+                    method = FormMethod.post,
+                ) {
+                    formGroup {
+                        selectField(
+                            "Kategorie",
+                            "categoryId",
+                            listOf("" to "Keine Kategorie") + categoryOptions,
+                            override.categoryId,
+                        )
+                        submitButton("Kategorie speichern")
+                    }
+                }
+                override.categoryId?.let { clearForm(override.barcode, "category", "Kategorie-Override entfernen") }
+            }
+
             if (override.ignoredIngredients.isNotEmpty()) {
                 div(classes = "flex flex-col gap-2") {
                     h4(classes = "text-sm font-semibold text-gray-700") { +"Ignorierte Zutaten" }
@@ -390,6 +475,7 @@ private val ProductChangeType.label: String
     get() = when (this) {
         ProductChangeType.MASTERDATA -> "Stammdaten"
         ProductChangeType.IGNORED_INGREDIENTS -> "Fehlerhafte Zutat"
+        ProductChangeType.CATEGORY -> "Kategorie"
     }
 
 private fun FlowContent.showError(message: String) {
@@ -459,6 +545,7 @@ private fun historyLabel(name: String): String = when (name) {
     "name" -> "Name"
     "brand" -> "Marke"
     "frontImage" -> "Frontfoto"
+    "categoryId" -> "Kategorie"
     "ignoredIngredients" -> "Ignorierte Zutaten"
     "ingredients" -> "Zutaten"
     "reason" -> "Begründung"
@@ -468,5 +555,6 @@ private fun historyLabel(name: String): String = when (name) {
 private fun displayHistoryValue(name: String, value: String?, proposed: Boolean): String {
     if (value.isNullOrBlank()) return ""
     if (name == "frontImage") return if (proposed) "Neues Bild" else "Vorhandenes Bild"
+    if (name == "categoryId") return CategoriesTable.findById(value)?.name ?: value
     return value
 }

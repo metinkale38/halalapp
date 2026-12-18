@@ -23,7 +23,7 @@ fun process(sources: List<SourceProduct>): List<Product> = transaction {
 }
 
 private fun Product.withCategory(source: SourceProduct): Product {
-    val categoryId = when {
+    val categoryId = source.categoryOverrideId ?: when {
         source.source == ProductSource.CUSTOM -> source.customCategoryId ?: CategoryResolver.OTHER
         status.contains(Status.INCOMPLETE) -> null
         else -> CategoryResolver.resolveForProduct(

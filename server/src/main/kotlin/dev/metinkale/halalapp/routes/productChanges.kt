@@ -1,15 +1,18 @@
 package dev.metinkale.halalapp.routes
 
+import dev.metinkale.halalapp.db.table.CategoriesTable
 import dev.metinkale.halalapp.db.table.ProcessedProductsTable
 import dev.metinkale.halalapp.db.table.ProductOverridesTable
 import dev.metinkale.halalapp.server.HalalAppUser
 import dev.metinkale.halalapp.server.authenticated
 import dev.metinkale.halalapp.server.ensureAdmin
+import dev.metinkale.halalapp.service.ProductCategorySubmission
 import dev.metinkale.halalapp.service.ProductChangeService
 import dev.metinkale.halalapp.service.ProductIngredientIgnoreSubmission
 import dev.metinkale.halalapp.service.ProductMasterDataSubmission
 import dev.metinkale.halalapp.ui.component.card
 import dev.metinkale.halalapp.ui.component.template
+import dev.metinkale.halalapp.ui.productchanges.productCategoryFormPage
 import dev.metinkale.halalapp.ui.productchanges.productChangeAdminPage
 import dev.metinkale.halalapp.ui.productchanges.productChangeHistoryPage
 import dev.metinkale.halalapp.ui.productchanges.productChangeManagePage
@@ -144,6 +147,56 @@ fun Routing.productChangeRoutes() = authenticated {
         }
     }
 
+    get("/crm/product_category/new") {
+        val barcode = call.productBarcode()
+        val product = ProcessedProductsTable.findById(barcode)
+            ?: throw NotFoundException("Produkt nicht gefunden")
+        call.respondHtml {
+            productCategoryFormPage(
+                productId = barcode,
+                productName = product.name,
+                currentCategoryName = product.categoryId
+                    ?.let { CategoriesTable.findById(it)?.name ?: it }
+                    ?: "Keine Kategorie",
+                categories = CategoriesTable.leafOrdered().map { it.id to it.name },
+                proposedCategoryId = product.categoryId,
+            )
+        }
+    }
+
+    post("/crm/product_category/new") {
+        val params = call.receiveParameters()
+        val barcode = params["id"].orEmpty()
+        val categoryId = params["categoryId"].orEmpty()
+        try {
+            ProductChangeService.submitCategory(
+                ProductCategorySubmission(
+                    barcode = barcode,
+                    categoryId = categoryId,
+                    note = params["note"].orEmpty(),
+                    creator = call.productChangeUserIdentity(),
+                )
+            )
+            call.respondHtml { proposalSent(barcode) }
+        } catch (e: IllegalArgumentException) {
+            val product = ProcessedProductsTable.findById(barcode)
+                ?: throw NotFoundException("Produkt nicht gefunden")
+            call.respondHtml {
+                productCategoryFormPage(
+                    productId = barcode,
+                    productName = product.name,
+                    currentCategoryName = product.categoryId
+                        ?.let { CategoriesTable.findById(it)?.name ?: it }
+                        ?: "Keine Kategorie",
+                    categories = CategoriesTable.leafOrdered().map { it.id to it.name },
+                    proposedCategoryId = categoryId,
+                    note = params["note"].orEmpty(),
+                    error = e.message,
+                )
+            }
+        }
+    }
+
     route("/crm/product_changes") {
         get {
             ensureAdmin()
@@ -162,7 +215,10 @@ fun Routing.productChangeRoutes() = authenticated {
         get("/manage") {
             ensureAdmin()
             call.respondHtml {
-                productChangeManagePage(ProductChangeService.managedOverrides())
+                productChangeManagePage(
+                    ProductChangeService.managedOverrides(),
+                    CategoriesTable.leafOrdered().map { it.id to it.name },
+                )
             }
         }
 
@@ -206,20 +262,43 @@ fun Routing.productChangeRoutes() = authenticated {
             }
         }
 
+        post("/manage/{barcode}/category") {
+            ensureAdmin()
+            val barcode = call.parameters["barcode"] ?: throw NotFoundException("ID not found")
+            val categoryId = call.receiveParameters()["categoryId"].orEmpty()
+            try {
+                ProductChangeService.updateCategoryOverride(
+                    barcode = barcode,
+                    categoryId = categoryId,
+                    actor = call.productChangeUserIdentity(),
+                )
+                call.respondRedirect("/crm/product_changes/manage")
+            } catch (e: IllegalArgumentException) {
+                call.respondText(e.message.orEmpty(), status = HttpStatusCode.BadRequest)
+            }
+        }
+
         post("/manage/{barcode}/clear/{field}") {
             ensureAdmin()
             val barcode = call.parameters["barcode"] ?: throw NotFoundException("ID not found")
             val field = call.parameters["field"] ?: throw NotFoundException("Feld not found")
-            if (field !in setOf("name", "brand", "image")) {
+            if (field !in setOf("name", "brand", "image", "category")) {
                 call.respondText("Unbekanntes Feld.", status = HttpStatusCode.BadRequest)
                 return@post
             }
             try {
-                ProductChangeService.clearOverrideField(
-                    barcode = barcode,
-                    field = field,
-                    actor = call.productChangeUserIdentity(),
-                )
+                if (field == "category") {
+                    ProductChangeService.clearCategoryOverride(
+                        barcode = barcode,
+                        actor = call.productChangeUserIdentity(),
+                    )
+                } else {
+                    ProductChangeService.clearOverrideField(
+                        barcode = barcode,
+                        field = field,
+                        actor = call.productChangeUserIdentity(),
+                    )
+                }
                 call.respondRedirect("/crm/product_changes/manage")
             } catch (e: IllegalArgumentException) {
                 call.respondText(e.message.orEmpty(), status = HttpStatusCode.BadRequest)

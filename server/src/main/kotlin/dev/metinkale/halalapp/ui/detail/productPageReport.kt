@@ -52,6 +52,17 @@ fun HTML.productPageProposal(
 
         hr { }
 
+        h5 {
+            +"Kategorie korrigieren"
+        }
+        +"Passt die Kategorie dieses Produkts nicht? Schlage eine passende Kategorie zur Prüfung vor."
+        a(classes = "btn-primary") {
+            href = "/crm/product_category/new?product_id=${product.id}"
+            +"Kategorie ändern"
+        }
+
+        hr { }
+
         if (isOffProduct) {
             h5 {
                 +"Stammdaten korrigieren"

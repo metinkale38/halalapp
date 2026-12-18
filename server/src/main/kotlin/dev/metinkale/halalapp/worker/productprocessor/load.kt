@@ -4,6 +4,7 @@ import dev.metinkale.halalapp.db.entity.ProductComponent
 import dev.metinkale.halalapp.db.entity.ProductImages
 import dev.metinkale.halalapp.db.entity.ProductOverride
 import dev.metinkale.halalapp.db.table.ProcessedProductsTable
+import dev.metinkale.halalapp.db.table.ProductCategoryOverridesTable
 import dev.metinkale.halalapp.db.table.ProductParentTable
 import dev.metinkale.halalapp.db.table.ProductsCustomTable
 import dev.metinkale.halalapp.db.table.ProductsOffTable
@@ -43,6 +44,7 @@ data class SourceProduct(
     val tags: List<String>,
     val categoriesHierarchy: List<String>,
     val customCategoryId: String?,
+    val categoryOverrideId: String?,
     val source: ProductSource,
     val ignoredIngredients: Set<String> = emptySet(),
 )
@@ -53,9 +55,10 @@ fun ProductProcessorWorker.load(): List<SourceProduct> {
     val missingProducts = loadMissingProducts(limit)
     val oldestProducts = loadOldestProcessedProducts(limit)
     val overrides = ProductOverridesTable.allOverrides()
+    val categoryOverrides = ProductCategoryOverridesTable.allOverrides()
     val ignored = ProductIgnoredIngredientsTable.allByProduct()
     return (prioritizedProducts + missingProducts + oldestProducts).map {
-        it.withOverrides(overrides[it.id], ignored[it.id].orEmpty())
+        it.withOverrides(overrides[it.id], categoryOverrides[it.id], ignored[it.id].orEmpty())
     }
 }
 
@@ -144,17 +147,20 @@ fun loadSource(id: String): SourceProduct? {
         ?.let { mapOff(it) }
     return source?.withOverrides(
         ProductOverridesTable.find(id),
+        ProductCategoryOverridesTable.find(id)?.categoryId,
         ProductIgnoredIngredientsTable.find(id).map { it.ingredientId }.toSet(),
     )
 }
 
 private fun SourceProduct.withOverrides(
     override: ProductOverride?,
+    categoryOverrideId: String?,
     ignoredIngredients: Set<String>,
 ) = copy(
     name = override?.name ?: name,
     brand = override?.brand ?: brand,
     images = override?.frontImageVersion?.let { overrideProductImages(id, it) } ?: images,
+    categoryOverrideId = categoryOverrideId,
     ignoredIngredients = ignoredIngredients,
 )
 
@@ -177,6 +183,7 @@ private fun mapOff(row: org.jetbrains.exposed.v1.core.ResultRow) = SourceProduct
     tags = row[ProductsOffTable.tags],
     categoriesHierarchy = row[ProductsOffTable.categoriesHierarchy],
     customCategoryId = null,
+    categoryOverrideId = null,
     source = ProductSource.OFF,
 )
 
@@ -192,5 +199,6 @@ private fun mapCustom(row: org.jetbrains.exposed.v1.core.ResultRow) = SourceProd
     tags = row[ProductsCustomTable.tags],
     categoriesHierarchy = emptyList(),
     customCategoryId = row[ProductsCustomTable.categoryId],
+    categoryOverrideId = null,
     source = ProductSource.CUSTOM,
 )
