@@ -99,9 +99,7 @@ fun HTML.productCategoryFormPage(
                     "categoryId",
                     listOf("" to "Bitte wählen") + categories,
                     proposedCategoryId,
-                ) {
-                    required = true
-                }
+                )
                 textAreaField("Notiz / Begründung (optional)", "note", note) {
                     rows = "3"
                     placeholder = "z. B. Herstellerangabe oder Link zur Quelle"
