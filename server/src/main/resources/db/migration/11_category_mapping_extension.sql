@@ -1,3 +1,11 @@
+INSERT INTO public.categories (id, name, parent_id, hidden) VALUES
+    ('nuesse-kerne-trockenobst', 'Nüsse, Kerne & Trockenobst', 'suesswaren-snacks', false),
+    ('backzutaten-hilfsmittel', 'Backzutaten & -hilfsmittel', 'brot-backwaren', false),
+    ('desserts-sues-speisen', 'Desserts & Süßspeisen', 'suesswaren-snacks', false),
+    ('fleischalternativen', 'Fleisch- & Wurstalternativen', NULL, false),
+    ('sportnahrung-supplements', 'Sportnahrung & Supplements', NULL, false)
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO public.category_mapping (id, category_id) VALUES
     ('en:pastas', 'nudel-reisgerichte'),
     ('en:pastas-and-dumplings', 'nudel-reisgerichte'),
