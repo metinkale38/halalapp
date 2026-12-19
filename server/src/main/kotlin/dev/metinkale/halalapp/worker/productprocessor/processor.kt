@@ -39,10 +39,7 @@ private fun Product.withCategory(source: SourceProduct): Product {
         else -> resolved
     }
     if (categoryId == MEAT_CATEGORY_ID) {
-        return copy(
-            categoryId = null,
-            tags = if ("meat" in tags) tags else tags + "meat",
-        )
+        return copy(categoryId = null)
     }
     return copy(categoryId = categoryId)
 }
