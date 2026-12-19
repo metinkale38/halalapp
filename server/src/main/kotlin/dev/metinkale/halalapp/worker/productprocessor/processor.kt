@@ -1,6 +1,7 @@
 package dev.metinkale.halalapp.worker.productprocessor
 
 import dev.metinkale.halalapp.db.entity.Ingredient
+import dev.metinkale.halalapp.db.entity.MEAT_CATEGORY_ID
 import dev.metinkale.halalapp.db.entity.Product
 import dev.metinkale.halalapp.db.entity.ProductInsights
 import dev.metinkale.halalapp.db.table.ClassificationsTable
@@ -23,13 +24,24 @@ fun process(sources: List<SourceProduct>): List<Product> = transaction {
 }
 
 private fun Product.withCategory(source: SourceProduct): Product {
-    val categoryId = source.categoryOverrideId ?: when {
-        source.source == ProductSource.CUSTOM -> source.customCategoryId ?: CategoryResolver.OTHER
-        status.contains(Status.INCOMPLETE) -> null
-        else -> CategoryResolver.resolveForProduct(
+    val resolved = if (source.source == ProductSource.OFF) {
+        CategoryResolver.resolveForProduct(
             source.categoriesHierarchy,
             source.tags,
             source.ingredients.size,
+        )
+    } else null
+    val categoryId = when {
+        resolved == MEAT_CATEGORY_ID -> MEAT_CATEGORY_ID
+        source.categoryOverrideId != null -> source.categoryOverrideId
+        source.source == ProductSource.CUSTOM -> source.customCategoryId ?: CategoryResolver.OTHER
+        status.contains(Status.INCOMPLETE) -> null
+        else -> resolved
+    }
+    if (categoryId == MEAT_CATEGORY_ID) {
+        return copy(
+            categoryId = null,
+            tags = if ("meat" in tags) tags else tags + "meat",
         )
     }
     return copy(categoryId = categoryId)

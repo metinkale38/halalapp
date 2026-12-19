@@ -77,6 +77,7 @@ object CategoryService {
         status: Set<Status> = defaultStatus,
     ): CategoryHub? = transaction {
         val category = CategoriesTable.findById(id) ?: return@transaction null
+        if (category.hidden) return@transaction null
         val parent = category.parentId?.let { CategoriesTable.findById(it) }
         val children = CategoriesTable.children(id)
         val path = categoryPath(category)

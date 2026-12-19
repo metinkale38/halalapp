@@ -85,6 +85,7 @@ fun <T : Entity> CrmTable<T>.getCrmFields(): List<CrmLens<out Any?>> {
                 { this[CategoriesTable.parentId].orEmpty() },
                 { this[CategoriesTable.parentId] = it.ifBlank { null } },
             ),
+            CheckBox("Versteckt", "hidden", CategoriesTable.hidden),
         )
 
         CategoryMappingTable -> listOf(
@@ -92,7 +93,7 @@ fun <T : Entity> CrmTable<T>.getCrmFields(): List<CrmLens<out Any?>> {
             Select(
                 "Kategorie",
                 "category_id",
-                CategoriesTable.leafOrdered().map { it.id to it.name },
+                CategoriesTable.leafOrdered(includeHidden = true).map { it.id to it.name },
                 CategoryMappingTable.categoryId,
                 { this[CategoryMappingTable.categoryId] },
                 { this[CategoryMappingTable.categoryId] = it },

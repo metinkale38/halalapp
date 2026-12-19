@@ -14,29 +14,34 @@ private val categoryOrder = compareBy<Category> { it.id == OTHER_CATEGORY_ID }.t
 object CategoriesTable : CrmTable<Category>("categories") {
     val name = text("name")
     val parentId = text("parent_id").nullable()
+    val hidden = bool("hidden")
 
     override fun map(row: ResultRow) = Category(
         id = row[id].value,
         name = row[name],
         parentId = row[parentId],
+        hidden = row[hidden],
     )
 
-    fun children(id: String): List<Category> = transaction {
-        selectAll().where { parentId eq id }.map { map(it) }.sortedWith(categoryOrder)
+    private fun List<Category>.visible(includeHidden: Boolean) =
+        if (includeHidden) this else filterNot { it.hidden }
+
+    fun children(id: String, includeHidden: Boolean = false): List<Category> = transaction {
+        selectAll().where { parentId eq id }.map { map(it) }.sortedWith(categoryOrder).visible(includeHidden)
     }
 
-    fun topLevel(): List<Category> = transaction {
-        selectAll().where { parentId.isNull() }.map { map(it) }.sortedWith(categoryOrder)
+    fun topLevel(includeHidden: Boolean = false): List<Category> = transaction {
+        selectAll().where { parentId.isNull() }.map { map(it) }.sortedWith(categoryOrder).visible(includeHidden)
     }
 
-    fun allOrdered(): List<Category> = transaction {
-        selectAll().map { map(it) }.sortedWith(categoryOrder)
+    fun allOrdered(includeHidden: Boolean = false): List<Category> = transaction {
+        selectAll().map { map(it) }.sortedWith(categoryOrder).visible(includeHidden)
     }
 
-    fun leafOrdered(): List<Category> {
-        val all = allOrdered()
+    fun leafOrdered(includeHidden: Boolean = false): List<Category> {
+        val all = allOrdered(includeHidden = true)
         val parentIds = all.mapNotNull { it.parentId }.toSet()
-        return all.filter { it.id !in parentIds }
+        return all.filter { it.id !in parentIds }.visible(includeHidden)
     }
 }
 

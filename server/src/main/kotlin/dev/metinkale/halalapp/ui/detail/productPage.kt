@@ -276,6 +276,7 @@ private val GermanDateTimeFormat = LocalDate.Format {
 private fun FlowContent.productCategoryLinks(categoryId: String?) {
     if (categoryId == null) return
     val category = CategoriesTable.findById(categoryId) ?: return
+    if (category.hidden) return
     val parent = category.parentId?.let { CategoriesTable.findById(it) }
     div(classes = "flex flex-wrap items-center justify-center gap-1 text-sm text-primary-100/90") {
         if (parent != null) {
