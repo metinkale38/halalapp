@@ -454,7 +454,7 @@ object ProductChangeService {
 
     fun updateCategoryOverride(barcode: String, categoryId: String, actor: String) {
         require(ProcessedProductsTable.findById(barcode) != null) { "Produkt nicht gefunden." }
-        val newCategoryId = validateLeafCategory(categoryId)
+        val newCategoryId = validateLeafCategory(categoryId, allowHidden = true)
         val oldCategoryId = ProductCategoryOverridesTable.find(barcode)?.categoryId
         require(newCategoryId != oldCategoryId) { "Es wurde keine Änderung eingereicht." }
         transaction {
@@ -647,11 +647,14 @@ object ProductChangeService {
         requireOffProduct(barcode)
     }
 
-    private fun validateLeafCategory(raw: String): String {
+    private fun validateLeafCategory(raw: String, allowHidden: Boolean = false): String {
         val id = raw.trim()
         require(id.isNotBlank()) { "Bitte eine Kategorie auswählen." }
         val category = CategoriesTable.findById(id)
             ?: throw IllegalArgumentException("Die ausgewählte Kategorie existiert nicht.")
+        require(allowHidden || !category.hidden) {
+            "Diese Kategorie kann nicht ausgewählt werden."
+        }
         require(CategoriesTable.children(category.id).isEmpty()) {
             "Bitte eine Unterkategorie auswählen."
         }

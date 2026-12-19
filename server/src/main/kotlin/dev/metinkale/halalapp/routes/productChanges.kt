@@ -217,7 +217,7 @@ fun Routing.productChangeRoutes() = authenticated {
             call.respondHtml {
                 productChangeManagePage(
                     ProductChangeService.managedOverrides(),
-                    CategoriesTable.leafOrdered().map { it.id to it.name },
+                    CategoriesTable.leafOrdered(includeHidden = true).map { it.id to it.name },
                 )
             }
         }
