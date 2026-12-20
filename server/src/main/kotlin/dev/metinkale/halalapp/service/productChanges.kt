@@ -655,6 +655,9 @@ object ProductChangeService {
         require(allowHidden || !category.hidden) {
             "Diese Kategorie kann nicht ausgewählt werden."
         }
+        require(category.parentId != null) {
+            "Bitte eine Unterkategorie auswählen."
+        }
         require(CategoriesTable.children(category.id).isEmpty()) {
             "Bitte eine Unterkategorie auswählen."
         }

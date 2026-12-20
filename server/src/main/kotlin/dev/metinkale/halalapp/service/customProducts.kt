@@ -284,7 +284,9 @@ object CustomProductService {
         CategoriesTable.allOrdered().associate { it.id to it.name }
 
     private fun sanitizeCategory(id: String?): String? =
-        id?.takeIf { it.isNotBlank() }?.takeIf { CategoriesTable.findById(it) != null }
+        id?.takeIf { it.isNotBlank() }
+            ?.takeIf { CategoriesTable.findById(it)?.parentId != null }
+            ?.takeIf { CategoriesTable.children(it).isEmpty() }
 
     private fun sanitizeClassifications(ids: List<String>, animal: Boolean): List<String> =
         ids.distinct().filter { id ->

@@ -5,6 +5,7 @@ import dev.metinkale.halalapp.db.entity.MEAT_CATEGORY_ID
 import dev.metinkale.halalapp.db.entity.Product
 import dev.metinkale.halalapp.db.entity.ProductInsights
 import dev.metinkale.halalapp.db.table.ClassificationsTable
+import dev.metinkale.halalapp.db.table.CategoriesTable
 import dev.metinkale.halalapp.db.table.ProductInsightsTable
 import dev.metinkale.halalapp.domain.Confidence
 import dev.metinkale.halalapp.domain.Status
@@ -39,6 +40,9 @@ private fun Product.withCategory(source: SourceProduct): Product {
         else -> resolved
     }
     if (categoryId == MEAT_CATEGORY_ID) {
+        return copy(categoryId = null)
+    }
+    if (categoryId != null && CategoriesTable.findById(categoryId)?.parentId == null) {
         return copy(categoryId = null)
     }
     return copy(categoryId = categoryId)
