@@ -42,6 +42,11 @@ fun HTML.categoryHubPage(
             }
         }
         h1 { +hub.category.name }
+        if (hub.category.description.isNotBlank()) {
+            p(classes = "max-w-xl text-center text-sm text-primary-100/90") {
+                +hub.category.description
+            }
+        }
         stats[hub.category.id]?.let { summary ->
             div(classes = "flex flex-col gap-0.5 text-sm text-primary-100/90") {
                 div {
@@ -189,6 +194,9 @@ fun HTML.categoriesPage(
                     div(classes = "flex flex-wrap items-start justify-between gap-x-4 gap-y-1") {
                         h2(classes = "text-base font-semibold text-gray-900") { +top.name }
                         categoryStatsLine(stats[top.id])
+                    }
+                    if (top.description.isNotBlank()) {
+                        p(classes = "mt-1 text-sm text-gray-600") { +top.description }
                     }
                     if (children.isNotEmpty()) {
                         p(classes = "mt-1 text-sm text-gray-500") {
