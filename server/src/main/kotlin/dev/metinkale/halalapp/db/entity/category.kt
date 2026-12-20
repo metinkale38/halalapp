@@ -8,6 +8,7 @@ data class Category(
     val name: String,
     val parentId: String?,
     val hidden: Boolean = false,
+    val description: String = "",
 ) : Entity
 
 data class CategoryMapping(

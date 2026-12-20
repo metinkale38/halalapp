@@ -86,6 +86,7 @@ fun <T : Entity> CrmTable<T>.getCrmFields(): List<CrmLens<out Any?>> {
                 { this[CategoriesTable.parentId] = it.ifBlank { null } },
             ),
             CheckBox("Versteckt", "hidden", CategoriesTable.hidden),
+            Text("Beschreibung", "description", CategoriesTable.description),
         )
 
         CategoryMappingTable -> listOf(
