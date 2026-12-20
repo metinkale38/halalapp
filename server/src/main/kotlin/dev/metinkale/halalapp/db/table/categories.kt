@@ -15,12 +15,14 @@ object CategoriesTable : CrmTable<Category>("categories") {
     val name = text("name")
     val parentId = text("parent_id").nullable()
     val hidden = bool("hidden")
+    val description = text("description")
 
     override fun map(row: ResultRow) = Category(
         id = row[id].value,
         name = row[name],
         parentId = row[parentId],
         hidden = row[hidden],
+        description = row[description],
     )
 
     private fun List<Category>.visible(includeHidden: Boolean) =
