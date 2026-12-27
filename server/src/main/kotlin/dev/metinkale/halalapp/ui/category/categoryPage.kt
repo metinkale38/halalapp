@@ -64,8 +64,8 @@ fun HTML.categoryHubPage(
             hub.children.filter { (stats[it.id]?.products ?: 0) > 0 }.forEach { child ->
                 a(classes = "block rounded-xl bg-white p-3 shadow-sm transition-colors hover:bg-gray-50 active:bg-gray-100") {
                     href = "${hub.path}/${child.id}"
-                    div(classes = "flex flex-wrap items-start justify-between gap-x-4 gap-y-1") {
-                        div {
+                    div(classes = "flex items-start justify-between gap-x-4") {
+                        div(classes = "min-w-0 max-w-[60%] shrink-0") {
                             h2(classes = "text-base font-semibold text-gray-900") { +child.name }
                             div(classes = "text-xs text-gray-500") {
                                 +"${stats[child.id]?.products ?: 0} Produkte"
@@ -191,8 +191,8 @@ fun HTML.categoriesPage(
             visibleCategories.forEach { (top, children) ->
                 a(classes = "block rounded-xl bg-white p-3 shadow-sm transition-colors hover:bg-gray-50 active:bg-gray-100") {
                     href = "/category/${top.id}"
-                    div(classes = "flex flex-wrap items-start justify-between gap-x-4 gap-y-1") {
-                        h2(classes = "text-base font-semibold text-gray-900") { +top.name }
+                    div(classes = "flex items-start justify-between gap-x-4") {
+                        h2(classes = "min-w-0 max-w-[60%] shrink-0 text-base font-semibold text-gray-900") { +top.name }
                         categoryStatsLine(stats[top.id])
                     }
                     if (top.description.isNotBlank()) {
@@ -215,18 +215,18 @@ fun HTML.categoriesPage(
 
 private fun FlowContent.categoryStatsLine(stats: CategoryStats?) {
     if (stats == null || stats.products == 0) {
-        span(classes = "text-xs text-gray-400") { +"Keine Produkte" }
+        span(classes = "shrink-0 whitespace-nowrap text-xs text-gray-400") { +"Keine Produkte" }
         return
     }
-    div(classes = "flex flex-col gap-0.5 text-xs text-gray-500") {
-        div {
+    div(classes = "flex min-w-0 flex-1 flex-col gap-0.5 text-right text-xs text-gray-500") {
+        div(classes = "truncate") {
             span(classes = "font-medium text-emerald-600") { +"${stats.halal} Halal" }
             +" / "
             span(classes = "font-medium text-amber-600") { +"${stats.doubtful} Zweifelhaft" }
             +" / "
             span(classes = "font-medium text-red-600") { +"${stats.haram} Haram" }
         }
-        div(classes = "text-right text-gray-400") {
+        div(classes = "truncate text-gray-400") {
             +"${stats.manufacturer} Herstellerinformationen"
         }
     }
